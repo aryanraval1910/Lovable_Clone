@@ -1,5 +1,6 @@
 package com.my_project.lovable_clone.entity;
 
+import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;

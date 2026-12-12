@@ -5,6 +5,5 @@ public record UserProfileResponse(
         String name,
         String email,
         String avatarUrl
-
 ) {
 }
