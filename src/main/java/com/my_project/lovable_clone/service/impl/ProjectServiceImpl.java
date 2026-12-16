@@ -4,10 +4,16 @@ import com.my_project.lovable_clone.dto.project.ProjectRequest;
 import com.my_project.lovable_clone.dto.project.ProjectResponse;
 import com.my_project.lovable_clone.dto.project.ProjectSummaryResponse;
 import com.my_project.lovable_clone.entity.Project;
+import com.my_project.lovable_clone.entity.ProjectMember;
+import com.my_project.lovable_clone.entity.ProjectMemberId;
 import com.my_project.lovable_clone.entity.User;
+import com.my_project.lovable_clone.enums.ProjectRole;
+import com.my_project.lovable_clone.error.ResourceNotFoundException;
 import com.my_project.lovable_clone.mapper.ProjectMapper;
+import com.my_project.lovable_clone.repository.ProjectMemberRepository;
 import com.my_project.lovable_clone.repository.ProjectRepository;
 import com.my_project.lovable_clone.repository.UserRepository;
+import com.my_project.lovable_clone.security.AuthUtil;
 import com.my_project.lovable_clone.service.ProjectService;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -28,40 +34,55 @@ public class ProjectServiceImpl implements ProjectService {
     ProjectRepository projectRepository;
     UserRepository userRepository;
     ProjectMapper projectMapper;
+    ProjectMemberRepository projectMemberRepository;
+    AuthUtil authUtil;
 
     @Override
-    public List<ProjectSummaryResponse> getUserProjects(Long userId) {
+    public List<ProjectSummaryResponse> getUserProjects() {
+        Long userId = authUtil.getCurrentUserId();
         List<Project> projects = projectRepository.findAllAccessibleByUser(userId);
         return projectMapper.toListOfProjectSummaryResponse(projects);
     }
 
     @Override
-    public ProjectResponse getProjectById(Long userId, Long projectId) {
+    public ProjectResponse getProjectById(Long projectId) {
+        Long userId = authUtil.getCurrentUserId();
         Project project = getAccessibleProjectById(projectId, userId);
         return projectMapper.toProjectResponse(project);
     }
 
     @Override
-    public ProjectResponse createProject(ProjectRequest request, Long userId) {
-
-        User owner = userRepository.findById(userId).orElseThrow();
+    public ProjectResponse createProject(ProjectRequest request) {
+        Long userId = authUtil.getCurrentUserId();
+        User owner = userRepository.getReferenceById(userId);
 
         Project project = Project.builder()
                 .name(request.name())
-                .owner(owner)
                 .build();
 
         project = projectRepository.save(project);
+
+        ProjectMemberId projectMemberId = new ProjectMemberId(project.getId(), owner.getId());
+        ProjectMember projectMember = ProjectMember.builder()
+                .id(projectMemberId)
+                .user(owner)
+                .project(project)
+                .projectRole(ProjectRole.OWNER)
+                .acceptedAt(Instant.now())
+                .invitedAt(Instant.now())
+                .build();
+
+           projectMemberRepository.save(projectMember);
         return projectMapper.toProjectResponse(project);
     }
 
     @Override
-    public ProjectResponse updateProject(Long projectId, ProjectRequest request, Long userId) {
-
+    public ProjectResponse updateProject(Long projectId, ProjectRequest request) {
+        Long userId = authUtil.getCurrentUserId();
         Project project = getAccessibleProjectById(projectId, userId);
-        if(!project.getOwner().getId().equals(userId)) {
-            throw new RuntimeException("You are not allowed to delete the project, Id: "+projectId);
-        }
+//        if(!project.getOwner().getId().equals(userId)) {
+//            throw new RuntimeException("You are not allowed to delete the project, Id: "+projectId);
+//        }
 
         project.setName(request.name());
 
@@ -71,12 +92,13 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     @Override
-    public void softDelete(Long projectId, Long userId) {
+    public void softDelete(Long projectId) {
+        Long userId = authUtil.getCurrentUserId();
         Project project = getAccessibleProjectById(projectId, userId);
 
-        if(!project.getOwner().getId().equals(userId)) {
-            throw new RuntimeException("You are not allowed to delete the project, Id: "+projectId);
-        }
+//        if(!project.getOwner().getId().equals(userId)) {
+//            throw new RuntimeException("You are not allowed to delete the project, Id: "+projectId);
+//        }
         project.setDeletedAt(Instant.now());
         projectRepository.save(project);
 
@@ -85,7 +107,8 @@ public class ProjectServiceImpl implements ProjectService {
     /// INTERNAL FUNCTION
 
     public Project getAccessibleProjectById(Long projectId, Long userId) {
-        return projectRepository.findAccessibleProjectById(projectId, userId).orElseThrow();
+        return projectRepository.findAccessibleProjectById(projectId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project", projectId.toString()));
     }
 
 }

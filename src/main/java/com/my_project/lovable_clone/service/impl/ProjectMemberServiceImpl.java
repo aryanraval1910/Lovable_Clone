@@ -11,6 +11,7 @@ import com.my_project.lovable_clone.mapper.ProjectMemberMapper;
 import com.my_project.lovable_clone.repository.ProjectMemberRepository;
 import com.my_project.lovable_clone.repository.ProjectRepository;
 import com.my_project.lovable_clone.repository.UserRepository;
+import com.my_project.lovable_clone.security.AuthUtil;
 import com.my_project.lovable_clone.service.ProjectMemberService;
 import com.my_project.lovable_clone.service.ProjectService;
 import lombok.AccessLevel;
@@ -31,32 +32,28 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
     ProjectRepository projectRepository;
     ProjectMemberMapper projectMemberMapper;
     UserRepository userRepository;
+    AuthUtil authUtil;
 
     @Override
-    public List<MemberResponse> getAllProjectMembers(Long projectId, Long userId) {
-        Project project = getAccessibleProjectById(projectId, userId);
-        List<MemberResponse> memberResponseList = new ArrayList<>();
-        memberResponseList.add(projectMemberMapper.toProjectMemberResponseFromUser(project.getOwner()));
-        List<ProjectMember> projectMembers = projectMemberRepository.findByIdProjectId(projectId);
-        memberResponseList.addAll(
-                projectMembers.stream()
-                        .map(projectMemberMapper::toProjectMemberResponseFromMember)
-                        .toList()
-        );
-
-        return memberResponseList;
+    public List<MemberResponse> getAllProjectMembers(Long projectId) {
+        Long userId = authUtil.getCurrentUserId();
+        return projectMemberRepository.findByIdProjectId(projectId)
+                .stream()
+                .map(projectMemberMapper::toProjectMemberResponseFromMember)
+                .toList();
     }
 
     @Override
-    public MemberResponse inviteMember(Long projectId, InviteMemberRequest request, Long userId) {
-
+    public MemberResponse inviteMember(Long projectId, InviteMemberRequest request) {
+        Long userId = authUtil.getCurrentUserId();
         var project = getAccessibleProjectById(projectId, userId);
+            // will be taken care when we come to the security part
 
-        if(!project.getOwner().getId().equals(userId)) {
-            throw new RuntimeException("Not Allowed to invite members");
-        }
+//        if(!project.getOwner().getId().equals(userId)) {
+//            throw new RuntimeException("Not Allowed to invite members");
+//        }
 
-        User invitee = userRepository.findByEmail(request.email()).orElseThrow();
+        User invitee = userRepository.findByUsername(request.username()).orElseThrow();
         if(invitee.getId().equals(userId)) {
             throw new RuntimeException("Cannot invite yourself");
         }
@@ -79,8 +76,10 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
     }
 
     @Override
-    public MemberResponse acceptInvite(Long projectId, Long userId) {
+    public MemberResponse acceptInvite(Long projectId) {
+
         // check if user has invite request for the given project Id
+        Long userId = authUtil.getCurrentUserId();
         ProjectMemberId memberId = new ProjectMemberId(projectId, userId);
         if(!projectMemberRepository.existsById(memberId)) {
             throw new RuntimeException("No Invite request for the given project found");
@@ -100,13 +99,13 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
     }
 
     @Override
-    public MemberResponse updateMemberRole(Long projectId, Long memberId, UpdateMemberRoleRequest request, Long userId) {
-
+    public MemberResponse updateMemberRole(Long projectId, Long memberId, UpdateMemberRoleRequest request) {
+        Long userId = authUtil.getCurrentUserId();
         Project project = getAccessibleProjectById(projectId, userId);
 
-        if(!project.getOwner().getId().equals(userId)) {
-            throw new RuntimeException("Not Allowed to update member roles");
-        }
+//        if(!project.getOwner().getId().equals(userId)) {
+//            throw new RuntimeException("Not Allowed to update member roles");
+//        }
         if(!userRepository.existsById(memberId)) {
             throw new RuntimeException("No User Found with Id: "+ memberId);
         }
@@ -115,8 +114,7 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
             throw new RuntimeException("User is not the member of the project");
         }
 
-        ProjectMember projectMember = projectMemberRepository.findById(projectMemberId).orElseThrow();
-
+        ProjectMember projectMember = projectMemberRepository.findById(projectId, memberId).orElseThrow();
         if(projectMember.getProjectRole().equals(request.role())) {
             throw new RuntimeException("Same role update isn't allowed");
         }
@@ -127,12 +125,13 @@ public class ProjectMemberServiceImpl implements ProjectMemberService {
     }
 
     @Override
-    public void removeProjectMember(Long projectId, Long memberId, Long userId) {
+    public void removeProjectMember(Long projectId, Long memberId) {
+        Long userId = authUtil.getCurrentUserId();
         Project project = getAccessibleProjectById(projectId, userId);
 
-        if(!project.getOwner().getId().equals(userId)) {
-            throw new RuntimeException("Not Allowed to remove member");
-        }
+//        if(!project.getOwner().getId().equals(userId)) {
+//            throw new RuntimeException("Not Allowed to remove member");
+//        }
 
         ProjectMemberId projectMemberId = new ProjectMemberId(projectId, memberId);
         if(!projectMemberRepository.existsById(projectMemberId)) {

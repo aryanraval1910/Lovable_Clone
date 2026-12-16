@@ -16,3 +16,5 @@ spring:
         # here we are telling hibernate that generate query that can be understood by the POSTGRESQL (i.e underlying database)
         dialect: org.hibernate.dialect.PostgreSQLDialect
         format_sql: true
+
+jwt.secret-key: dasfq3454135rqwealdqero1423qw14rgvwfefdadfo
